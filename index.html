@@ -8,7 +8,7 @@
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #d9dee5;
     --accent: #1f5fa8; --accent-ink: #ffffff; --warn: #a15c00; --bad: #b42318; --good: #1a7f37;
-    --roi: #68e5c2; --gauge: #fbcb60; --track: #e8ebef;
+    --roi: #68e5c2; --gauge: #e8141c; --track: #e8ebef;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -89,7 +89,7 @@
 <body>
 <header>
   <h1>인장시험 영상 DIC <small id="engine-status" style="font-size:0.5em;font-weight:normal">분석 엔진: OpenCorr (불러오는 중)</small></h1>
-  <p>설치 없이 이 브라우저 안에서 계산합니다 (영상은 어디로도 올라가지 않습니다). ① 영상 → ② 구간·ROI·게이지 A·B → ③ 분석 (실시간 변위) → ④ 결과 (변형률·지도·그래프 저장) → ⑤ UTM 하중으로 S-S 곡선(선택).
+  <p>설치 없이 이 브라우저 안에서 계산합니다 (영상은 어디로도 올라가지 않습니다). ① 영상 → ② 구간·ROI·게이지 A·B → ③ 분석 (실시간 εyy 변형률) → ④ 결과 (변형률·지도·그래프 저장) → ⑤ UTM 하중으로 S-S 곡선(선택).
      항목에 마우스를 올리면 설명이 나옵니다.</p>
 </header>
 <main>
@@ -117,7 +117,9 @@
     <div>
       <div class="row" style="margin-top:0">
         <div class="radios">
-          <label class="check"><input type="radio" name="mode" id="mode-roi" value="roi" checked aria-label="ROI 드래그"> ROI 드래그</label>
+          <label class="check"><input type="radio" name="mode" id="mode-roi" value="roi" checked aria-label="ROI 사각형"> ROI 사각형</label>
+          <label class="check"><input type="radio" name="mode" id="mode-poly" value="poly" aria-label="ROI 다각형"> ROI 다각형</label>
+          <label class="check"><input type="radio" name="mode" id="mode-edit" value="edit" aria-label="ROI 수정"> ROI 수정</label>
           <label class="check"><input type="radio" name="mode" id="mode-gauge" value="gauge" aria-label="게이지 A·B 클릭"> 게이지 A·B 클릭</label>
         </div>
         <label class="check"><input id="vlock" type="checkbox" aria-label="A·B 수직 고정"> A·B 수직 고정</label>
@@ -237,7 +239,7 @@
 </section>
 
 <section id="sec-run" class="hidden">
-  <h2><span class="n">3</span>분석 (실시간 변위)</h2>
+  <h2><span class="n">3</span>분석 (실시간 εyy 변형률)</h2>
   <div class="bar"><div id="bar"></div></div>
   <div class="row" style="justify-content:space-between">
     <span id="run-stage"></span>
@@ -246,7 +248,7 @@
   </div>
   <div class="runwrap">
     <div>
-      <div class="livebox"><canvas id="live-img" class="hidden" style="width:100%" aria-label="실시간 수직 변위 V 지도"></canvas><span id="live-wait" class="muted">분석이 시작되면 변위 맵이 표시됩니다.</span></div>
+      <div class="livebox"><canvas id="live-img" class="hidden" style="width:100%" aria-label="실시간 수직 변형률 εyy 지도"></canvas><span id="live-wait" class="muted">분석이 시작되면 εyy 변형률 맵이 표시됩니다.</span></div>
       <div id="live-caption" class="muted" style="margin-top:4px"></div>
     </div>
     <canvas id="live" style="width:100%;background:#fff;border-radius:6px" aria-label="공학 변형률-시간 (진행 중)"></canvas>
@@ -297,6 +299,7 @@
   <div class="row">
     <label>UTM 파일 (xlsx, csv, txt)<input id="utm-file" aria-label="UTM 파일 올리기" type="file" accept=".xlsx,.xls,.csv,.txt"></label>
   </div>
+  <p id="utm-info" class="msg"></p>
   <fieldset>
     <legend>시편 단면 (평행부, 시험 전) — 폭·두께, 또는 단면적, 또는 지름</legend>
     <div class="row">
@@ -427,6 +430,12 @@ function drawField(canvas, sample, config, showStrain, live) {
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fillRect(X(c[0]), Y(c[1]), Math.max((c[2] - c[0]) * k, 0.6), Math.max((c[3] - c[1]) * k, 0.6));
   });
+  ctx.globalAlpha = 1;
+  if (config.roi_polygon) {                       // 다각형 ROI 윤곽 (기준 위치)
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = "rgba(20,20,20,.75)"; ctx.lineWidth = 1.2; ctx.beginPath();
+    config.roi_polygon.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(q[0]), Y(q[1])));
+    ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+  }
   ctx.restore();
   ctx.fillStyle = "#1b1f24"; ctx.font = "15px 'Malgun Gothic', sans-serif"; ctx.textAlign = "center";
   ctx.fillText(`프레임 ${sample.index.toLocaleString()}번 · 영상 시각 ${sample.video_time.toFixed(3)}초`, pad + aw / 2, 19);
@@ -955,7 +964,9 @@ function makeConfig(d) {
   const c = {
     start: d.start, end: d.end, sample_fps: d.sample_fps, image_fps: d.image_fps, radius: d.radius, step: d.step,
     iterations: d.iterations, min_zncc: d.min_zncc, threads: d.threads, gauge_mm: d.gauge_mm ?? null,
-    roi: d.roi ? d.roi.map((v) => Math.round(+v)) : null, gauge: d.gauge ? d.gauge.map((g) => g.map((v) => Math.round(+v))) : [],
+    roi: d.roi ? d.roi.map((v) => Math.round(+v)) : null,
+    roi_polygon: d.roi_polygon && d.roi_polygon.length >= 3 ? d.roi_polygon.map((q) => q.map((v) => Math.round(+v))) : null,
+    gauge: d.gauge ? d.gauge.map((g) => g.map((v) => Math.round(+v))) : [],
     brightness: d.brightness || 0, contrast_percent: d.contrast_percent || 100, clahe: !!d.clahe,
     blur: +d.blur || 0, filters: d.filters || {},
   };
@@ -971,6 +982,42 @@ function filterSet(c) {                          // Config.filter_set
   if (c.clahe && !("clahe" in d)) d.clahe = true;
   return filtersFrom(d);
 }
+// ROI: 사각형 [x0,y0,x1,y1] (다각형이면 그 외곽 사각형) + 다각형 꼭짓점(선택)
+function pointInPolygon(poly, x, y) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function segmentsCross(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+function squareInPolygon(poly, x, y, r) {        // 서브셋 네모(중심 ± r)가 다각형 안에 있는가
+  const sq = [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]];
+  if (!sq.every((q) => pointInPolygon(poly, q[0], q[1]))) return false;
+  for (let i = 0; i < 4; i++) for (let j = 0, k = poly.length - 1; j < poly.length; k = j++)
+    if (segmentsCross(sq[i], sq[(i + 1) % 4], poly[k], poly[j])) return false;
+  return true;
+}
+function polygonBox(poly) {
+  const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function roiGrid(roi, poly, radius, step, width, height) {   // 격자점 (사각형 격자 → 다각형이면 서브셋이 안에 드는 점만)
+  const m = radius + 3;
+  const left = Math.max(roi[0] + radius, m), right = Math.min(roi[2] - radius, width - m - 1);
+  const top = Math.max(roi[1] + radius, m), bottom = Math.min(roi[3] - radius, height - m - 1);
+  const inBox = (p) => p[0] >= left && p[0] <= right && p[1] >= top && p[1] <= bottom;
+  const inside = poly ? (p) => inBox(p) && squareInPolygon(poly, p[0], p[1], radius) : inBox;
+  const xs = [], ys = [], pts = [];
+  for (let x = left; x <= right; x += step) xs.push(x);
+  for (let y = top; y <= bottom; y += step) ys.push(y);
+  for (const y of ys) for (const x of xs) if (!poly || inside([x, y])) pts.push([x, y]);
+  return { xs, ys, pts, n: pts.length, left, right, top, bottom, inside };
+}
 function configPoints(c, width, height) {        // Config.points (원래 프로그램과 같은 검사·격자)
   if (c.start < 0 || c.end <= c.start) throw new Error("종료 프레임은 시작 프레임보다 커야 합니다.");
   if (!(c.radius >= 5 && c.radius <= 100) || c.step < 1) throw new Error("서브셋 반경은 5~100 px이고 격자 간격은 1 px 이상이어야 합니다.");
@@ -984,19 +1031,12 @@ function configPoints(c, width, height) {        // Config.points (원래 프로
   filterSet(c);
   const [x0, y0, x1, y1] = c.roi;
   if (!(0 <= x0 && x0 < x1 && x1 < width && 0 <= y0 && y0 < y1 && y1 < height)) throw new Error("ROI를 영상 안에 지정해 주세요.");
-  const m = c.radius + 3;
-  const left = Math.max(x0 + c.radius, m), right = Math.min(x1 - c.radius, width - m - 1);
-  const top = Math.max(y0 + c.radius, m), bottom = Math.min(y1 - c.radius, height - m - 1);
-  const xs = [], ys = [];
-  for (let x = left; x <= right; x += c.step) xs.push(x);
-  for (let y = top; y <= bottom; y += c.step) ys.push(y);
-  const n = xs.length * ys.length;
+  const G = roiGrid(c.roi, c.roi_polygon, c.radius, c.step, width, height), n = G.pts.length;
   if (n === 0) throw new Error("ROI가 서브셋보다 작습니다. ROI를 넓히거나 반경을 줄여 주세요.");
   if (n > 20000) throw new Error("격자점이 20,000개를 넘습니다. 격자 간격을 넓혀 주세요.");
-  if (c.gauge.some(([x, y]) => !(left <= x && x <= right && top <= y && y <= bottom)))
+  if (c.gauge.some((g) => !G.inside(g)))
     throw new Error("게이지 점 주변의 서브셋이 ROI 안에 들어와야 합니다.");
-  const pts = [];
-  for (const y of ys) for (const x of xs) pts.push([x, y]);
+  const pts = G.pts;
   return pts.concat(c.gauge.map((g) => [g[0], g[1]]));
 }
 
@@ -1591,7 +1631,7 @@ async function resultZip(res) {
 // ======================================================================================================
 const $ = (id) => document.getElementById(id);
 const S = { src: null, W: 0, H: 0, isImages: false, count: 0, fps: 0, sug: null, box: null, img: null, scale: 1,
-            frame: 0, roi: null, gauge: [], drag: null, running: false, cancel: false, pts: [], maxThreads: maxThreads() };
+            frame: 0, roi: null, poly: null, drawPoly: [], hover: null, gauge: [], drag: null, running: false, cancel: false, pts: [], maxThreads: maxThreads() };
 const RESULTS = new Map();                       // 이름 → Result (이 창에서 만든 결과와 연 결과)
 const R = { name: null };
 
@@ -1648,7 +1688,7 @@ async function openSource(make, demo = false) {
   $("radius").value = 16; $("step").value = 16; $("iterations").value = demo ? 25 : 20; $("min_zncc").value = 0.85;
   $("gauge_mm").value = demo ? 25 : "";
   sourceLabel();
-  if (S.sug) useSuggestion(); else { S.roi = null; S.gauge = []; setMode("roi"); }
+  if (S.sug) useSuggestion(); else { S.roi = null; S.poly = null; S.drawPoly = []; S.gauge = []; setMode("roi"); }
   msg($("video-msg"), S.sug ? (note || "불러왔습니다. 자동으로 찾은 ROI와 A·B를 확인하고, 필요하면 고쳐 주세요.") +
       (src.isImages ? "" : " 영상 FPS는 브라우저가 잰 값이니 ②에서 확인해 주세요.") :
       "불러왔습니다. " + (note ? note + " — " : "") + "그림에서 ROI를 드래그한 뒤 A·B를 클릭해 주세요.",
@@ -1678,7 +1718,7 @@ $("project-folder").addEventListener("change", async () => {
 
 // ---------------------------------------------------------------- ② 구간 · ROI · 게이지
 function setMode(m) { $("mode-" + m).checked = true; }
-const mode = () => ($("mode-gauge").checked ? "gauge" : "roi");
+const mode = () => (["gauge", "poly", "edit"].find((m) => $("mode-" + m).checked) || "roi");
 function selectionChanged(newRoi) {          // 원래 프로그램과 같이: 선택이 바뀌면 실제 게이지 길이는 비운다
   $("gauge_mm").value = "";
   if (newRoi) { setMode("gauge"); msg($("sel-msg"), "ROI 안쪽을 클릭해 게이지 A·B를 지정해 주세요."); }
@@ -1688,14 +1728,14 @@ function selectionChanged(newRoi) {          // 원래 프로그램과 같이: �
 }
 function useSuggestion() {
   if (!S.sug) { msg($("sel-msg"), "자동 제안이 없습니다. ROI를 드래그한 뒤 A·B를 클릭해 주세요.", "warn"); return; }
-  S.roi = S.sug.roi.slice(); S.gauge = S.sug.gauges.map((g) => g.slice());
+  S.roi = S.sug.roi.slice(); S.poly = null; S.drawPoly = []; S.gauge = S.sug.gauges.map((g) => g.slice());
   $("vlock").checked = S.gauge[0][0] === S.gauge[1][0];
   setMode("gauge");
   msg($("sel-msg"), "자동 제안: ROI = 시편 평행부, A·B = 평행부 위·아래. 점을 드래그해 고칠 수 있습니다.", "good");
   gridEst(); draw();
 }
 $("btn-suggest").onclick = () => { useSuggestion(); $("gauge_mm").value = ""; };
-$("btn-clear").onclick = () => { S.roi = null; S.gauge = []; $("gauge_mm").value = ""; setMode("roi");
+$("btn-clear").onclick = () => { S.roi = null; S.poly = null; S.drawPoly = []; S.hover = null; S.gauge = []; $("gauge_mm").value = ""; setMode("roi");
   msg($("sel-msg"), "시편 표면을 ROI로 지정해 주세요."); gridEst(); draw(); };
 $("vlock").addEventListener("change", () => {
   if (!$("vlock").checked || S.gauge.length !== 2) return;
@@ -1744,6 +1784,26 @@ const isFull = () => !S.box || (S.box[0] === 0 && S.box[1] === 0 && S.box[2] ===
 $("btn-zoom").onclick = () => setView(zoomBox());
 $("btn-full").onclick = () => setView(null);
 
+function roiVertices(roi = S.roi, poly = S.poly) {      // ROI 꼭짓점 (사각형이면 네 모서리)
+  if (poly) return poly;
+  if (!roi) return null;
+  return [[roi[0], roi[1]], [roi[2], roi[1]], [roi[2], roi[3]], [roi[0], roi[3]]];
+}
+function clipPt(p) { return [Math.min(Math.max(Math.round(p[0]), 0), S.W - 1), Math.min(Math.max(Math.round(p[1]), 0), S.H - 1)]; }
+function setRoiPoly(pts) { S.poly = pts.map(clipPt); S.roi = polygonBox(S.poly); }
+function selfCrossing(poly) {                          // 다각형 변끼리 꼬였는가
+  const n = poly.length;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+    if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
+  }
+  return false;
+}
+function previewRoi() {                                // 그리는 중이면 그 모양, 아니면 지금 ROI
+  if (S.drag && S.drag.kind === "roi") return { roi: normBox(S.drag.a, S.drag.b), poly: null };
+  return { roi: S.roi, poly: S.poly };
+}
+
 function draw() {
   const c = $("canvas"), img = S.img;
   if (!img) return;
@@ -1752,45 +1812,62 @@ function draw() {
   ctx.drawImage(img, 0, 0);
   const P = (x, y) => [(x - b[0]) * k, (y - b[1]) * k];
   ctx.font = "bold 14px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(`Frame ${S.frame}`, 10, 20);
-  const area = S.drag && S.drag.kind === "roi" ? normBox(S.drag.a, S.drag.b) : S.roi;
-  if (area) {
-    const a = P(area[0], area[1]), z = P(area[2], area[3]);
-    ctx.strokeStyle = css("--roi"); ctx.lineWidth = 2; ctx.strokeRect(a[0], a[1], z[0] - a[0], z[1] - a[1]);
+  const pv = previewRoi(), roiColor = css("--roi");
+  if (pv.roi) {
+    const vs = roiVertices(pv.roi, pv.poly).map((q) => P(q[0], q[1]));
+    ctx.strokeStyle = roiColor; ctx.lineWidth = 2;
+    ctx.beginPath(); vs.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, q[0], q[1])); ctx.closePath(); ctx.stroke();
     const g = gridPoints();                 // 격자점 미리보기 (많으면 생략)
     if (g && g.n <= 4000) {
       ctx.fillStyle = "rgba(104,229,194,.55)";
-      for (const y of g.ys) for (const x of g.xs) { const p = P(x, y); ctx.fillRect(p[0] - 1, p[1] - 1, 2, 2); }
+      for (const q of g.pts) { const p = P(q[0], q[1]); ctx.fillRect(p[0] - 1, p[1] - 1, 2, 2); }
+    }
+    if (mode() === "edit" && !(S.drag && S.drag.kind === "roi")) {   // 수정 손잡이
+      for (const h of roiHandles()) {
+        const p = P(h.p[0], h.p[1]), s = h.mid ? 4 : 5.5;
+        ctx.fillStyle = h.mid ? "rgba(255,255,255,.75)" : "#fff"; ctx.strokeStyle = roiColor; ctx.lineWidth = 2;
+        ctx.fillRect(p[0] - s, p[1] - s, 2 * s, 2 * s); ctx.strokeRect(p[0] - s, p[1] - s, 2 * s, 2 * s);
+      }
     }
   }
-  const pts = S.gauge.map((g) => P(...g)), amber = css("--gauge"), rad = (+$("radius").value || 16) * k;
-  if (pts.length === 2) { ctx.setLineDash([6, 5]); ctx.strokeStyle = amber; ctx.lineWidth = 2;
+  if (S.drawPoly.length) {                  // 그리는 중인 다각형
+    const vs = S.drawPoly.map((q) => P(q[0], q[1]));
+    ctx.strokeStyle = roiColor; ctx.lineWidth = 2;
+    ctx.beginPath(); vs.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, q[0], q[1]));
+    if (S.hover) { ctx.setLineDash([5, 4]); const h = P(S.hover[0], S.hover[1]); ctx.lineTo(h[0], h[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
+    vs.forEach((q, i) => { ctx.fillStyle = i === 0 ? "#fff" : roiColor; ctx.beginPath(); ctx.arc(q[0], q[1], i === 0 ? 6 : 4, 0, 7); ctx.fill();
+      if (i === 0) { ctx.strokeStyle = roiColor; ctx.lineWidth = 2; ctx.stroke(); } });
+  }
+  const pts = S.gauge.map((g) => P(...g)), gc = css("--gauge"), rad = (+$("radius").value || 16) * k;
+  if (pts.length === 2) { ctx.setLineDash([6, 5]); ctx.strokeStyle = gc; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(...pts[0]); ctx.lineTo(...pts[1]); ctx.stroke(); ctx.setLineDash([]); }
   pts.forEach((p, i) => {
-    ctx.strokeStyle = amber; ctx.lineWidth = 1.5; ctx.strokeRect(p[0] - rad, p[1] - rad, 2 * rad, 2 * rad);
-    ctx.fillStyle = amber; ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 7); ctx.fill();
-    ctx.font = "bold 16px sans-serif"; ctx.fillText("AB"[i], p[0] + 9, p[1] - 8);
+    ctx.strokeStyle = gc; ctx.lineWidth = 1.5; ctx.strokeRect(p[0] - rad, p[1] - rad, 2 * rad, 2 * rad);
+    ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 7); ctx.fill();
+    ctx.font = "bold 16px sans-serif";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.strokeText("AB"[i], p[0] + 9, p[1] - 8);
+    ctx.fillText("AB"[i], p[0] + 9, p[1] - 8);
   });
 }
 function normBox(a, z) { return [Math.min(a[0], z[0]), Math.min(a[1], z[1]), Math.max(a[0], z[0]), Math.max(a[1], z[1])]; }
-function gridPoints() {                      // Config.points 와 같은 계산
-  const roi = S.drag && S.drag.kind === "roi" ? normBox(S.drag.a, S.drag.b) : S.roi;
+function gridPoints() {                      // Config.points 와 같은 계산 (다각형이면 서브셋이 안에 드는 점만)
+  const { roi, poly } = previewRoi();
   const r = Math.round(+$("radius").value), st = Math.round(+$("step").value);
   if (!roi || !(r >= 1) || !(st >= 1)) return null;
-  const m = r + 3;
-  const left = Math.max(roi[0] + r, m), right = Math.min(roi[2] - r, S.W - m - 1);
-  const top = Math.max(roi[1] + r, m), bottom = Math.min(roi[3] - r, S.H - m - 1);
-  const xs = [], ys = [];
-  for (let x = left; x <= right; x += st) xs.push(x);
-  for (let y = top; y <= bottom; y += st) ys.push(y);
-  return { xs, ys, n: xs.length * ys.length, left, right, top, bottom };
+  return roiGrid(roi, poly, r, st, S.W, S.H);
 }
-function gaugeInside(p) { const g = gridPoints(); return g && p[0] >= g.left && p[0] <= g.right && p[1] >= g.top && p[1] <= g.bottom; }
-function insideRoi(p) { return S.roi && p[0] >= S.roi[0] && p[0] <= S.roi[2] && p[1] >= S.roi[1] && p[1] <= S.roi[3]; }
+function gaugeInside(p) { const g = gridPoints(); return g && g.inside(p); }
+function insideRoi(p) {
+  if (!S.roi) return false;
+  if (S.poly) return pointInPolygon(S.poly, p[0], p[1]);
+  return p[0] >= S.roi[0] && p[0] <= S.roi[2] && p[1] >= S.roi[1] && p[1] <= S.roi[3];
+}
 function gridEst() {
   const g = gridPoints();
   if (!g) { $("grid-est").textContent = "ROI를 지정하면 격자점 수가 나옵니다."; $("grid-est").style.color = ""; return; }
   const L = S.gauge.length === 2 ? Math.hypot(S.gauge[1][0] - S.gauge[0][0], S.gauge[1][1] - S.gauge[0][1]) : null;
-  $("grid-est").textContent = `격자점 ${g.n.toLocaleString()}개 (${g.xs.length} × ${g.ys.length})` +
+  $("grid-est").textContent = `격자점 ${g.n.toLocaleString()}개 ` + (S.poly ? `(다각형 안, ${S.poly.length}각형)` : `(${g.xs.length} × ${g.ys.length})`) +
     (g.n > 20000 ? " — 20,000개를 넘습니다. 격자 간격을 넓혀 주세요" : g.n === 0 ? " — ROI가 서브셋보다 작습니다" : "") +
     (L ? ` · A·B 거리 ${L.toFixed(0)} px` : "");
   $("grid-est").style.color = g.n > 20000 || g.n === 0 ? css("--bad") : "";
@@ -1805,17 +1882,108 @@ function imagePoint(e, clip) {
   else if (x < 0 || y < 0 || x >= S.W || y >= S.H) return null;
   return [x, y];
 }
+function screenScale() { const c = $("canvas"), r = c.getBoundingClientRect(); return S.scale * r.width / c.width; }
 function screenDist(p, e) {                 // 화면 픽셀 거리 (원래 프로그램: 12 px 안이면 점 잡기)
-  const c = $("canvas"), r = c.getBoundingClientRect(), k = S.scale * r.width / c.width;
+  const c = $("canvas"), r = c.getBoundingClientRect(), k = screenScale();
   const sx = r.left + (p[0] - S.box[0]) * k, sy = r.top + (p[1] - S.box[1]) * k;
   return Math.abs(sx - e.clientX) + Math.abs(sy - e.clientY);
 }
+
+// ROI 수정 손잡이: 사각형 = 네 모서리 + 네 변 가운데, 다각형 = 꼭짓점 + 변 가운데(끌면 꼭짓점 추가)
+function roiHandles() {
+  if (!S.roi) return [];
+  if (S.poly) {
+    const n = S.poly.length, out = S.poly.map((p, i) => ({ p, v: i }));
+    for (let i = 0; i < n; i++) { const a = S.poly[i], z = S.poly[(i + 1) % n];
+      out.push({ p: [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2], mid: true, after: i }); }
+    return out;
+  }
+  const [x0, y0, x1, y1] = S.roi, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  return [{ p: [x0, y0], xi: 0, yi: 1 }, { p: [x1, y0], xi: 2, yi: 1 }, { p: [x1, y1], xi: 2, yi: 3 }, { p: [x0, y1], xi: 0, yi: 3 },
+          { p: [xm, y0], yi: 1, mid: true }, { p: [x1, ym], xi: 2, mid: true }, { p: [xm, y1], yi: 3, mid: true }, { p: [x0, ym], xi: 0, mid: true }];
+}
+function hitHandle(e) {
+  let best = null, bd = 12;
+  for (const h of roiHandles()) { const d = screenDist(h.p, e) + (h.mid ? 2 : 0); if (d <= bd) { best = h; bd = d; } }   // 꼭짓점 우선
+  return best;
+}
+function finishPolygon() {
+  const pts = S.drawPoly;
+  if (pts.length < 3) { msg($("sel-msg"), "다각형은 점이 3개 이상이어야 합니다. 그림을 클릭해 꼭짓점을 더 찍어 주세요.", "warn"); return; }
+  if (selfCrossing(pts)) { msg($("sel-msg"), "다각형의 변이 서로 꼬였습니다. 다시 그려 주세요 (Esc 로 취소).", "warn"); return; }
+  S.drawPoly = []; S.hover = null;
+  setRoiPoly(pts); S.gauge = []; selectionChanged(true);
+}
+function roiEdited() {                       // ROI 를 고친 뒤: A·B 는 그대로 두고, 밖으로 나갔으면 알림
+  gridEst(); draw();
+  const out = S.gauge.length && !S.gauge.every(gaugeInside);
+  if (out) msg($("sel-msg"), "ROI를 고쳤습니다. 게이지 A·B(또는 그 서브셋)가 ROI 밖에 있으니 A·B를 안쪽으로 옮겨 주세요.", "warn");
+  else msg($("sel-msg"), "ROI를 고쳤습니다. 손잡이를 끌어 더 고치거나, '게이지 A·B'를 골라 점을 지정해 주세요." +
+    (S.poly ? " (다각형: 변 가운데 손잡이를 끌면 꼭짓점 추가, 꼭짓점을 오른쪽 클릭하면 삭제)" : ""), "good");
+}
+function editMove(e, D) {
+  const k = screenScale(), dx = Math.round((e.clientX - D.sx) / k), dy = Math.round((e.clientY - D.sy) / k);
+  if (D.kind === "move") {
+    const vs = D.start, b = polygonBox(vs);
+    const ddx = Math.min(Math.max(dx, -b[0]), S.W - 1 - b[2]), ddy = Math.min(Math.max(dy, -b[1]), S.H - 1 - b[3]);
+    const moved = vs.map((q) => [q[0] + ddx, q[1] + ddy]);
+    if (S.poly) setRoiPoly(moved); else S.roi = polygonBox(moved);
+  } else if (S.poly) {
+    const pts = D.start.map((q) => q.slice()); pts[D.v] = clipPt([D.start[D.v][0] + dx, D.start[D.v][1] + dy]);
+    if (selfCrossing(pts)) return;
+    setRoiPoly(pts);
+  } else {
+    const r = D.start.slice();
+    if (D.xi !== undefined) r[D.xi] = Math.min(Math.max(D.start[D.xi] + dx, 0), S.W - 1);
+    if (D.yi !== undefined) r[D.yi] = Math.min(Math.max(D.start[D.yi] + dy, 0), S.H - 1);
+    const nb = normBox([r[0], r[1]], [r[2], r[3]]);
+    if (nb[2] > nb[0] && nb[3] > nb[1]) S.roi = nb;
+  }
+  D.moved = true; gridEst(); draw();
+}
+
+$("canvas").addEventListener("contextmenu", (e) => { if (mode() === "edit" || mode() === "poly") e.preventDefault(); });
 $("canvas").addEventListener("pointerdown", (e) => {
-  if (!S.img || e.button !== 0) return;
-  const p = imagePoint(e, false);
+  if (!S.img) return;
+  const m = mode();
+  if (m === "edit" && e.button === 2) {        // 다각형 꼭짓점 오른쪽 클릭 = 삭제
+    const h = hitHandle(e);
+    if (S.poly && h && h.v !== undefined) {
+      if (S.poly.length <= 3) { msg($("sel-msg"), "다각형은 꼭짓점이 3개 이상이어야 합니다.", "warn"); return; }
+      const pts = S.poly.filter((_, i) => i !== h.v);
+      if (selfCrossing(pts)) { msg($("sel-msg"), "이 꼭짓점을 지우면 변이 꼬입니다.", "warn"); return; }
+      setRoiPoly(pts); roiEdited();
+    }
+    return;
+  }
+  if (m === "poly" && e.button === 2) { S.drawPoly.pop(); draw(); return; }
+  if (e.button !== 0) return;
+  const p = imagePoint(e, m === "edit" || m === "poly");
   if (!p) return;
-  if (mode() === "roi") { S.drag = { kind: "roi", a: p, b: p }; $("canvas").setPointerCapture(e.pointerId); return; }
-  if (!S.roi) { msg($("sel-msg"), "먼저 ROI를 드래그해 주세요.", "warn"); setMode("roi"); return; }
+  if (m === "roi") { S.drawPoly = []; S.drag = { kind: "roi", a: p, b: p }; $("canvas").setPointerCapture(e.pointerId); return; }
+  if (m === "poly") {
+    const P = S.drawPoly;
+    if (P.length >= 3 && screenDist(P[0], e) <= 12) { finishPolygon(); return; }
+    if (P.length && screenDist(P[P.length - 1], e) <= 4) return;   // 같은 자리 두 번 (더블클릭) 은 무시
+    P.push(p);
+    msg($("sel-msg"), `다각형 꼭짓점 ${P.length}개 · ` + (P.length >= 3 ? "첫 점(흰 원)을 클릭하거나 더블클릭 / Enter 로 닫습니다." : "그림을 클릭해 꼭짓점을 이어서 찍어 주세요.") +
+      " 오른쪽 클릭 = 마지막 점 취소, Esc = 그리기 취소");
+    draw(); return;
+  }
+  if (m === "edit") {
+    if (!S.roi) { msg($("sel-msg"), "고칠 ROI가 없습니다. 먼저 사각형이나 다각형 ROI를 그려 주세요.", "warn"); return; }
+    const h = hitHandle(e);
+    if (h) {
+      if (S.poly) {
+        let v = h.v;
+        if (h.mid) { const pts = S.poly.map((q) => q.slice()); pts.splice(h.after + 1, 0, clipPt(h.p)); setRoiPoly(pts); v = h.after + 1; }
+        S.drag = { kind: "vertex", v, start: S.poly.map((q) => q.slice()), sx: e.clientX, sy: e.clientY, moved: !!h.mid };
+      } else S.drag = { kind: "rect", xi: h.xi, yi: h.yi, start: S.roi.slice(), sx: e.clientX, sy: e.clientY };
+    } else if (insideRoi(p)) S.drag = { kind: "move", start: roiVertices().map((q) => q.slice()), sx: e.clientX, sy: e.clientY };
+    else { msg($("sel-msg"), "ROI의 손잡이(네모)를 끌어 모양을 고치거나, ROI 안쪽을 끌어 통째로 옮겨 주세요."); return; }
+    $("canvas").setPointerCapture(e.pointerId); draw(); return;
+  }
+  if (!S.roi) { msg($("sel-msg"), "먼저 ROI를 지정해 주세요.", "warn"); setMode("roi"); return; }
   const d = S.gauge.map((g) => screenDist(g, e));
   if (d.length && Math.min(...d) <= 12) {
     const i = d.indexOf(Math.min(...d));
@@ -1828,13 +1996,24 @@ $("canvas").addEventListener("pointerdown", (e) => {
   } else if (S.gauge.length >= 2) msg($("sel-msg"), "A·B가 이미 있습니다. 점을 드래그해 옮기거나 '선택 지우기'를 눌러 주세요.");
   else msg($("sel-msg"), "게이지 점은 ROI 안쪽을 클릭해 주세요.", "warn");
 });
+$("canvas").addEventListener("dblclick", (e) => { if (mode() === "poly" && S.drawPoly.length >= 3) { e.preventDefault(); finishPolygon(); } });
 $("canvas").addEventListener("pointermove", (e) => {
-  if (!S.drag) return;
+  const c = $("canvas");
+  if (!S.drag) {
+    if (!S.img) return;
+    const m = mode();
+    if (m === "poly" && S.drawPoly.length) { S.hover = imagePoint(e, true); draw(); }
+    if (m === "edit") { const h = S.roi && hitHandle(e), p = imagePoint(e, false);
+      c.style.cursor = h ? (h.mid && S.poly ? "copy" : "pointer") : (p && insideRoi(p) ? "move" : "default"); }
+    else c.style.cursor = "";
+    return;
+  }
   if (S.drag.kind === "roi") { S.drag.b = imagePoint(e, true); draw(); return; }
-  moveGauge(e, S.drag);
+  if (S.drag.kind === "gauge") { moveGauge(e, S.drag); return; }
+  editMove(e, S.drag);
 });
 function moveGauge(e, D) {
-  const c = $("canvas"), r = c.getBoundingClientRect(), k = S.scale * r.width / c.width;
+  const k = screenScale();
   const pt = [D.start[0] + Math.round((e.clientX - D.sx) / k), D.start[1] + Math.round((e.clientY - D.sy) / k)];
   const pts = S.gauge.map((g) => g.slice()); pts[D.i] = pt;
   if ($("vlock").checked && pts.length === 2) { const o = 1 - D.i; pts[o] = [pt[0], pts[o][1]]; }
@@ -1846,8 +2025,26 @@ $("canvas").addEventListener("pointerup", (e) => {
   const D = S.drag; S.drag = null;
   if (D.kind === "roi") {
     const b = normBox(D.a, imagePoint(e, true));
-    if (b[2] > b[0] && b[3] > b[1]) { S.roi = b; S.gauge = []; selectionChanged(true); } else draw();
-  } else { moveGauge(e, D); if (D.moved) selectionChanged(false); }
+    if (b[2] > b[0] && b[3] > b[1]) { S.roi = b; S.poly = null; S.gauge = []; selectionChanged(true); } else draw();
+  } else if (D.kind === "gauge") { moveGauge(e, D); if (D.moved) selectionChanged(false); }
+  else { if (D.moved) roiEdited(); else draw(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (mode() !== "poly" || !S.drawPoly.length || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return;
+  if (e.key === "Enter") { e.preventDefault(); finishPolygon(); }
+  else if (e.key === "Escape") { S.drawPoly = []; S.hover = null; msg($("sel-msg"), "다각형 그리기를 취소했습니다."); draw(); }
+  else if (e.key === "Backspace") { e.preventDefault(); S.drawPoly.pop(); draw(); }
+});
+const MODE_HINT = {
+  roi: "그림 위를 드래그해 사각형 ROI를 그립니다.",
+  poly: "그림을 클릭해 꼭짓점을 찍고, 첫 점을 다시 클릭하거나 더블클릭 / Enter 로 닫습니다. 오른쪽 클릭 = 마지막 점 취소, Esc = 취소.",
+  edit: "ROI의 손잡이(네모)를 끌어 고치고, 안쪽을 끌면 통째로 옮깁니다. 다각형은 변 가운데 손잡이를 끌면 꼭짓점이 추가되고, 꼭짓점을 오른쪽 클릭하면 지워집니다.",
+};
+for (const m of ["roi", "poly", "edit", "gauge"]) $("mode-" + m).addEventListener("change", () => {
+  if (m !== "poly" && S.drawPoly.length) { S.drawPoly = []; S.hover = null; }
+  if (MODE_HINT[m]) msg($("sel-msg"), m === "edit" && !S.roi ? "고칠 ROI가 없습니다. 먼저 사각형이나 다각형 ROI를 그려 주세요." : MODE_HINT[m], m === "edit" && !S.roi ? "warn" : "");
+  else msg($("sel-msg"), S.gauge.length === 2 ? "게이지 A·B 지정 완료 · 점을 드래그해 위치를 수정할 수 있습니다." : `ROI 안쪽을 클릭해 게이지 A·B를 지정해 주세요 (${S.gauge.length}/2).`);
+  $("canvas").style.cursor = ""; draw();
 });
 
 // 영상 구간 (원래 프로그램: 시작 프레임 = 기준, 바꾸면 '시작 프레임 미리보기'에서 ROI·A·B 다시 지정)
@@ -1891,7 +2088,7 @@ $("btn-prev-start").onclick = () => {
   const changed = s !== S.frame;
   S.frame = s;
   if (changed) {                              // 원래 프로그램과 같이: 기준이 바뀌면 ROI·A·B 다시 지정
-    S.roi = null; S.gauge = []; $("gauge_mm").value = ""; setMode("roi");
+    S.roi = null; S.poly = null; S.drawPoly = []; S.gauge = []; $("gauge_mm").value = ""; setMode("roi");
     msg($("sel-msg"), `기준 프레임을 ${s}번으로 바꿨습니다. 시편 표면을 ROI로 다시 지정해 주세요.`, "warn");
     gridEst(); setView(null);
   } else setView(isFull() ? null : S.box);
@@ -1973,10 +2170,11 @@ function cfgBody() {
   return makeConfig({ start: num("start"), end: num("end"), sample_fps: num("sample_fps"),
     image_fps: S.isImages ? num("image_fps") : S.fps, radius: num("radius"), step: num("step"),
     iterations: num("iterations") ?? 20, min_zncc: num("min_zncc") ?? 0.85, threads: threadsVal(), gauge_mm: num("gauge_mm"),
-    roi: S.roi, gauge: S.gauge, blur: +$("blur").value, filters: filtersFrom(filters()) });
+    roi: S.roi, roi_polygon: S.poly, gauge: S.gauge, blur: +$("blur").value, filters: filtersFrom(filters()) });
 }
 function checkSelection(el) {
   if (!S.src) { msg(el, "먼저 영상을 불러오세요", "bad"); return false; }
+  if (S.drawPoly.length) { msg(el, "다각형 ROI를 그리는 중입니다. 첫 점을 클릭하거나 Enter 로 닫아 주세요.", "bad"); return false; }
   if (!S.roi || S.gauge.length !== 2) { msg(el, "영상과 ROI, 게이지 두 점을 지정해 주세요.", "bad"); return false; }
   if (+$("start").value !== S.frame) { msg(el, "시작 프레임을 바꿨습니다. '시작 프레임 미리보기'를 누르고 ROI와 A·B를 다시 지정해 주세요.", "bad"); return false; }
   if (!S.gauge.every(gaugeInside)) { msg(el, "게이지 점 주변의 서브셋이 ROI 안에 들어와야 합니다. A·B를 ROI 안쪽으로 옮기거나 서브셋 반경을 줄여 주세요.", "bad"); return false; }
@@ -2047,7 +2245,7 @@ $("btn-analyze").onclick = async () => {
       sampleReady: async (r, s, strain) => {
         S.pts.push([s.time_s, strain]);
         status(); drawCurveCanvas($("live"), S.pts);
-        if (performance.now() - lastLive > 1000) {            // 실시간 변위 지도 (1초에 한 번)
+        if (performance.now() - lastLive > 1000) {            // 실시간 εyy 변형률 지도 (1초에 한 번)
           lastLive = performance.now(); showLive(r, s);
         }
         await tick();
@@ -2074,8 +2272,8 @@ function showLive(r, s) {
   if (!smp) return;
   const c = $("live-img");
   c.classList.remove("hidden"); $("live-wait").classList.add("hidden");
-  const n = drawField(c, smp, r.config, false, true);
-  $("live-caption").textContent = `프레임 ${smp.index.toLocaleString()} · 영상 ${smp.video_time.toFixed(2)} s · 유효 격자 ${n}/${smp.grid_count}`;
+  const n = drawField(c, smp, r.config, true, true);
+  $("live-caption").textContent = `프레임 ${smp.index.toLocaleString()} · 영상 ${smp.video_time.toFixed(2)} s · 유효 εyy ${n}/${smp.grid_count} 점`;
 }
 $("btn-cancel").onclick = () => { S.cancel = true; $("run-stage").textContent = "중지하는 중…"; };
 
@@ -2466,7 +2664,22 @@ const SS = {};
       notes.push(`${kind}: '${texts[0]}' [${u[0]}]`);
       data[kind] = body.slice(nUnit).map((r) => u[1] * num(cell(r, j)));
     }
+    // 파일에 응력(Stress) 열이 있으면 하중/응력 으로 시험기에 입력했던 단면적을 알아낸다 (단면 칸 자동 채움용)
+    let sig = null;
+    const sj = (rows[i] || []).findIndex((v) => { const h = text(v).toLowerCase(); return h && !finite(num(v)) && /\bstress\b|응력/.test(h); });
+    if (sj >= 0) {
+      const ut = [text(rows[i][sj]), ...body.slice(0, nUnit).map((r) => text(cell(r, sj)))].join(" ").toLowerCase().replace(/\s+/g, "");
+      const k = /kgf\/mm(2|²|\^2)/.test(ut) ? 9.80665 : /n\/mm(2|²|\^2)|mpa/.test(ut) ? 1 : /gpa/.test(ut) ? 1000 : /kpa/.test(ut) ? 1e-3 : null;
+      if (k !== null) sig = body.slice(nUnit).map((r) => k * num(cell(r, sj)));
+    }
     let t = data.time, f = data.force, s = data.stroke || null;
+    let areaHint = null;
+    if (sig) {
+      const smax = Math.max(...sig.filter(finite)), q = [];
+      for (let k = 0; k < sig.length; k++) if (finite(sig[k]) && finite(f[k]) && sig[k] > 0.05 * smax && f[k] > 0) q.push(f[k] / sig[k]);
+      if (q.length >= 10) { const m = med(q), lo = pct(q, 5), hi = pct(q, 95); if (m > 0 && (hi - lo) / m < 0.01) areaHint = m; }
+      if (areaHint) notes.push(`stress: '${text(rows[i][sj])}' → 단면적 ${areaHint.toPrecision(5)} mm²`);
+    }
     const good = t.map((v, k) => finite(v) && finite(f[k])), bad = good.filter((g) => !g).length;
     if (bad) notes.push(`시간이나 하중이 비어 있는 ${bad}행을 뺐습니다`);
     t = t.filter((_, k) => good[k]); f = f.filter((_, k) => good[k]); if (s) s = s.filter((_, k) => good[k]);
@@ -2475,7 +2688,8 @@ const SS = {};
     if (back) throw new Error(`${file.name}: 시간이 ${back}번 거꾸로 갑니다 (여러 시험이 한 파일에 있을 수 있음). 시험 하나만 남겨 주세요`);
     const keep = t.map((v, k) => k === 0 || v - t[k - 1] > 0), dup = keep.filter((v) => !v).length;
     if (dup) notes.push(`시각이 겹친 ${dup}행을 뺐습니다`);
-    return { t: t.filter((_, k) => keep[k]), force: f.filter((_, k) => keep[k]), stroke: s ? s.filter((_, k) => keep[k]) : null, notes };
+    return { t: t.filter((_, k) => keep[k]), force: f.filter((_, k) => keep[k]), stroke: s ? s.filter((_, k) => keep[k]) : null, notes,
+             areaHint, headerRow: i + 1, unitRows: nUnit, skipped: i };
   }
 
   // ---------------------------------------------------------------- combine.py
@@ -2646,6 +2860,32 @@ const SS = {};
 }
 
 // 화면
+// UTM 파일을 고르면 바로 읽어서 인식한 형식을 보여 주고, 파일에 응력 열이 있으면 단면적을 채운다
+$("utm-file").addEventListener("change", async () => {
+  const f = $("utm-file").files[0], el = $("utm-info");
+  if (!f) { msg(el, ""); return; }
+  msg(el, "UTM 파일을 읽는 중…");
+  try {
+    const u = await SS.readUTM(f), n = u.t.length, dt = (u.t[n - 1] - u.t[0]) / (n - 1);
+    let fmax = -Infinity; for (const v of u.force) if (v > fmax) fmax = v;
+    let text = `인식했습니다: ${u.headerRow}번째 줄이 머리글` + (u.unitRows ? `, 그 아래 ${u.unitRows}줄이 단위` : "") +
+      ` · ${u.notes.filter((x) => /^(time|force|stroke):/.test(x)).join(", ")}` +
+      ` · ${n.toLocaleString()}행, ${u.t[0].toFixed(2)}~${u.t[n - 1].toFixed(2)} s (간격 약 ${dt.toPrecision(2)} s), 최대 하중 ${fmax.toFixed(1)} N.`;
+    const empty = ["width", "thickness", "area", "diameter"].every((k) => !$(k).value.trim());
+    if (u.areaHint) {
+      const a = +u.areaHint.toPrecision(5);
+      if (empty || $("area").dataset.auto === "1") { $("area").value = a; $("area").dataset.auto = "1";
+        text += ` 파일의 Stress 열(= Force ÷ 단면적)로 보면 시험기에 넣은 단면적이 ${a} mm² 이어서 단면적 칸에 넣었습니다. 다르면 고쳐 주세요.`; }
+      else text += ` 참고: 파일의 Stress 열로 본 단면적은 ${a} mm² 입니다 (입력해 두신 단면 값을 그대로 씁니다).`;
+    } else if (empty) text += " 단면적(또는 폭·두께, 지름)을 넣어 주세요.";
+    text += " 응력 = Force ÷ 단면적, 변형률 = DIC 게이지 A·B 값으로 계산합니다.";
+    msg(el, text, "good");
+  } catch (e) { msg(el, String(e.message || e), "bad"); }
+});
+for (const k of ["width", "thickness", "area", "diameter"]) $(k).addEventListener("input", () => {
+  if (k !== "area" && $("area").dataset.auto === "1" && $(k).value.trim()) { $("area").value = ""; }   // 직접 넣으면 자동 값은 비운다
+  $("area").dataset.auto = "";
+});
 $("btn-ss").onclick = async () => {
   const name = $("ss-result").value, res = RESULTS.get(name);
   if (!res) { msg($("ss-msg"), "먼저 분석 결과를 만드세요", "bad"); return; }
@@ -2691,6 +2931,8 @@ const HELP = {
   "dl-zip": "이 결과를 데스크톱판과 같은 폴더 구조(settings.json, extensometer.csv, field.csv, frames/)로 묶어 내려받습니다. 브라우저를 닫으면 결과가 사라지니 꼭 내려받으세요.",
   "btn-demo": "합성 스페클 이미지 9장(마지막 프레임 공학 변형률 0.020)을 만들어 엽니다. ROI·A·B·설정도 예제 값으로 채웁니다.",
   "mode-roi": "그림 위를 드래그해 분석할 시편 표면(ROI)을 사각형으로 지정합니다. ROI를 새로 그리면 A·B는 지워집니다.",
+  "mode-poly": "그림을 클릭해 꼭짓점을 찍어 다각형 ROI를 그립니다. 첫 점(흰 원)을 다시 클릭하거나 더블클릭 또는 Enter 로 닫습니다. 오른쪽 클릭은 마지막 점 취소, Esc 는 그리기 취소입니다. 서브셋 네모가 다각형 안에 완전히 드는 격자점만 분석합니다. ROI를 새로 그리면 A·B는 지워집니다.",
+  "mode-edit": "이미 그린 ROI(사각형·다각형)를 고칩니다. 손잡이(네모)를 끌면 모서리·변·꼭짓점이 움직이고, ROI 안쪽을 끌면 통째로 옮겨집니다. 다각형은 변 가운데 손잡이를 끌면 꼭짓점이 추가되고, 꼭짓점을 오른쪽 클릭하면 지워집니다. 고쳐도 A·B는 그대로 남습니다.",
   "mode-gauge": "A·B를 클릭해 지정한 뒤, 각 점의 표시를 드래그해 옮길 수 있습니다. A·B 사이 길이 변화로 공학 변형률을 계산합니다.",
   "vlock": "A점과 B점의 가로 좌표를 같게 맞춥니다. 좌우로 드래그하면 두 점이 함께 이동합니다.",
   "btn-clear": "ROI와 A·B를 모두 지웁니다.",
