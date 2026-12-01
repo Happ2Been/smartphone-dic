@@ -228,6 +228,9 @@
             <label>최소 ZNCC<input id="min_zncc" aria-label="최소 ZNCC" type="number" min="0" max="1" step="0.01"></label>
           </div>
           <div class="row">
+            <label class="check"><input id="ref_update" type="checkbox" checked aria-label="기준 프레임 자동 갱신"> 기준 프레임 자동 갱신 (큰 변형에서 점 놓침 줄이기)</label>
+          </div>
+          <div class="row">
             <label>결과 이름<input id="result-name" aria-label="결과 이름" type="text" style="width:220px" placeholder="비우면 DIC_날짜_시각"></label>
           </div>
         </details>
@@ -314,9 +317,11 @@
     <div class="row">
       <label>영상과 UTM 시간 맞추기
         <select id="sync" aria-label="시간 맞추기 방법">
-          <option value="auto" selected>자동 (파단 기준 + 시작점 검산)</option>
+          <option value="auto" selected>자동 (영상에서 찾기, 안 되면 ②의 시작 프레임)</option>
           <option value="fracture">파단 기준</option>
           <option value="onset">하중 시작 기준</option>
+          <option value="start">②의 시작 프레임 = 하중 시작</option>
+          <option value="end">②의 종료 프레임 = 파단</option>
         </select>
       </label>
       <label>직접 지정: UTM 시각 = 영상 시각 + [s]<input id="offset" aria-label="시간차 직접 지정 초" type="number" step="any" placeholder="비우면 자동"></label>
@@ -352,7 +357,12 @@
 const CMAPS = { viridis: "44015444025645045745055946075a46085c460a5d460b5e470d60470e6147106347116447136548146748166848176948186a481a6c481b6d481c6e481d6f481f70482071482173482374482475482576482677482878482979472a7a472c7a472d7b472e7c472f7d46307e46327e46337f463480453581453781453882443983443a83443b84433d84433e85423f854240864241864142874144874045884046883f47883f48893e49893e4a893e4c8a3d4d8a3d4e8a3c4f8a3c508b3b518b3b528b3a538b3a548c39558c39568c38588c38598c375a8c375b8d365c8d365d8d355e8d355f8d34608d34618d33628d33638d32648e32658e31668e31678e31688e30698e306a8e2f6b8e2f6c8e2e6d8e2e6e8e2e6f8e2d708e2d718e2c718e2c728e2c738e2b748e2b758e2a768e2a778e2a788e29798e297a8e297b8e287c8e287d8e277e8e277f8e27808e26818e26828e26828e25838e25848e25858e24868e24878e23888e23898e238a8d228b8d228c8d228d8d218e8d218f8d21908d21918c20928c20928c20938c1f948c1f958b1f968b1f978b1f988b1f998a1f9a8a1e9b8a1e9c891e9d891f9e891f9f881fa0881fa1881fa1871fa28720a38620a48621a58521a68522a78522a88423a98324aa8325ab8225ac8226ad8127ad8128ae8029af7f2ab07f2cb17e2db27d2eb37c2fb47c31b57b32b67a34b67935b77937b87838b9773aba763bbb753dbc743fbc7340bd7242be7144bf7046c06f48c16e4ac16d4cc26c4ec36b50c46a52c56954c56856c66758c7655ac8645cc8635ec96260ca6063cb5f65cb5e67cc5c69cd5b6ccd5a6ece5870cf5773d05675d05477d1537ad1517cd2507fd34e81d34d84d44b86d54989d5488bd6468ed64590d74393d74195d84098d83e9bd93c9dd93ba0da39a2da37a5db36a8db34aadc32addc30b0dd2fb2dd2db5de2bb8de29bade28bddf26c0df25c2df23c5e021c8e020cae11fcde11dd0e11cd2e21bd5e21ad8e219dae319dde318dfe318e2e418e5e419e7e419eae51aece51befe51cf1e51df4e61ef6e620f8e621fbe723fde725", coolwarm: "3b4cc03c4ec23d50c33e51c53f53c64055c84257c94358cb445acc455cce465ecf485fd14961d24a63d34b64d54c66d64e68d84f69d9506bda516ddb536edd5470de5572df5673e05875e15977e35a78e45b7ae55d7ce65e7de75f7fe86180e96282ea6384eb6485ec6687ed6788ee688aef6a8bef6b8df06c8ff16e90f26f92f37093f37295f47396f57597f67699f6779af7799cf87a9df87b9ff97da0f97ea1fa80a3fa81a4fb82a6fb84a7fc85a8fc86a9fc88abfd89acfd8badfd8caffe8db0fe8fb1fe90b2fe92b4fe93b5fe94b6ff96b7ff97b8ff98b9ff9abbff9bbcff9dbdff9ebeff9fbfffa1c0ffa2c1ffa3c2fea5c3fea6c4fea7c5fea9c6fdaac7fdabc8fdadc9fdaec9fcafcafcb1cbfcb2ccfbb3cdfbb5cdfab6cefab7cff9b9d0f9bad0f8bbd1f8bcd2f7bed2f6bfd3f6c0d4f5c1d4f4c3d5f4c4d5f3c5d6f2c6d6f1c7d7f0c9d7f0cad8efcbd8eeccd9edcdd9eccedaebcfdaead1dae9d2dbe8d3dbe7d4dbe6d5dbe5d6dce4d7dce3d8dce2d9dce1dadce0dbdcdedcdddddddcdcdedcdbdfdbd9e0dbd8e1dad6e2dad5e3d9d3e4d9d2e5d8d1e6d7cfe7d7cee8d6cce9d5cbead5c9ead4c8ebd3c6ecd3c5edd2c3edd1c2eed0c0efcfbfefcebdf0cdbbf1cdbaf1ccb8f2cbb7f2cab5f2c9b4f3c8b2f3c7b1f4c6aff4c5adf5c4acf5c2aaf5c1a9f5c0a7f6bfa6f6bea4f6bda2f7bca1f7ba9ff7b99ef7b89cf7b79bf7b599f7b497f7b396f7b194f7b093f7af91f7ad90f7ac8ef7aa8cf7a98bf7a889f7a688f6a586f6a385f6a283f5a081f59f80f59d7ef59c7df49a7bf4987af39778f39577f39475f29274f29072f18f71f18d6ff08b6ef08a6cef886bee8669ee8468ed8366ec8165ec7f63eb7d62ea7b60e97a5fe9785de8765ce7745be67259e57058e46e56e36c55e36b54e26952e16751e0654fdf634ede614ddd5f4bdc5d4ada5a49d95847d85646d75445d65244d55042d44e41d24b40d1493fd0473dcf453ccd423bcc403acb3e38ca3b37c83836c73635c53334c43032c32e31c12b30c0282fbe242ebd1f2dbb1b2cba162bb8122ab70d28b50927b40426" };
 const CMAP_RGB = {};
 for (const [k, hex] of Object.entries(CMAPS)) { const a = new Uint8Array(768); for (let i = 0; i < 768; i++) a[i] = parseInt(hex.substr(2 * i, 2), 16); CMAP_RGB[k] = a; }
-function cmapColor(name, t) { const a = CMAP_RGB[name], i = Math.max(0, Math.min(255, Math.floor(t * 255.999))); return [a[3 * i], a[3 * i + 1], a[3 * i + 2]]; }
+function jetColor(t) {                           // 파랑 → 청록 → 초록 → 노랑 → 빨강 (채도 높은 무지개)
+  t = Math.max(0, Math.min(1, t));
+  const c = (x) => Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(4 * t - x))));
+  return [c(3), c(2), c(1)];
+}
+function cmapColor(name, t) { if (name === "jet") return jetColor(t); const a = CMAP_RGB[name], i = Math.max(0, Math.min(255, Math.floor(t * 255.999))); return [a[3 * i], a[3 * i + 1], a[3 * i + 2]]; }
 
 
 function niceTicks(lo, hi, n = 5) {
@@ -408,7 +418,7 @@ function drawField(canvas, sample, config, showStrain, live) {
   }
   const constant = lo === hi;
   let clo = lo, chi = hi;
-  if (showStrain) { const b = Math.max(Math.abs(lo), Math.abs(hi), 0.01); clo = -b; chi = b; }
+  if (showStrain) { if (hi - lo < 0.02) { const m = (lo + hi) / 2; clo = m - 0.01; chi = m + 0.01; } }   // 값의 최소~최대에 색 전체를 쓴다
   else if (constant) { clo = lo - 0.01; chi = hi + 0.01; }
   const vx0 = Math.max(0, x0 - 5), vx1 = Math.min(width, x1 + 5), vy0 = Math.max(0, y0 - 5), vy1 = Math.min(height, y1 + 5);
   const titleH = 28, cbW = cells.length ? 78 : 0, pad = 8;
@@ -424,9 +434,9 @@ function drawField(canvas, sample, config, showStrain, live) {
     ctx.imageSmoothingEnabled = k * stride < 1;
     ctx.drawImage(bg, X(-0.5), Y(-0.5), bg.width * stride * k, bg.height * stride * k);
   }
-  ctx.globalAlpha = 0.78;
+  ctx.globalAlpha = showStrain ? 0.9 : 0.78;
   cells.forEach((c, i) => {
-    const [r, g, b] = cmapColor(showStrain ? "coolwarm" : "viridis", (values[i] - clo) / (chi - clo));
+    const [r, g, b] = cmapColor(showStrain ? "jet" : "viridis", (values[i] - clo) / (chi - clo));
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fillRect(X(c[0]), Y(c[1]), Math.max((c[2] - c[0]) * k, 0.6), Math.max((c[3] - c[1]) * k, 0.6));
   });
@@ -442,7 +452,7 @@ function drawField(canvas, sample, config, showStrain, live) {
   if (cells.length) {                            // 색 막대
     const bx = Wc - cbW + 6, by = oy + 4, bh = Math.min(ah - 8, k * (vy1 - vy0)), bw = 14;
     for (let i = 0; i < bh; i++) {
-      const [r, g, b] = cmapColor(showStrain ? "coolwarm" : "viridis", 1 - i / bh);
+      const [r, g, b] = cmapColor(showStrain ? "jet" : "viridis", 1 - i / bh);
       ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(bx, by + i, bw, 1.5);
     }
     ctx.strokeStyle = "#333"; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, bh);
@@ -968,7 +978,7 @@ function makeConfig(d) {
     roi_polygon: d.roi_polygon && d.roi_polygon.length >= 3 ? d.roi_polygon.map((q) => q.map((v) => Math.round(+v))) : null,
     gauge: d.gauge ? d.gauge.map((g) => g.map((v) => Math.round(+v))) : [],
     brightness: d.brightness || 0, contrast_percent: d.contrast_percent || 100, clahe: !!d.clahe,
-    blur: +d.blur || 0, filters: d.filters || {},
+    blur: +d.blur || 0, filters: d.filters || {}, ref_update: d.ref_update === "auto" ? "auto" : "off",
   };
   for (const k of ["start", "end", "radius", "step", "iterations", "threads"])
     if (!Number.isInteger(c[k])) throw new Error("분석 설정의 숫자 입력을 확인해 주세요 (정수 칸).");
@@ -1123,6 +1133,114 @@ class EnginePool {
   close() { this.workers.forEach((w) => w.terminate()); this.workers = []; }
 }
 
+// ---------------------------------------------------------------- 기준 프레임 자동 갱신 (증분 추적)
+// 기준(시작 프레임) 하나와만 비교하면 변형이 커질수록 상관이 떨어져 점을 놓친다. 그래서 상관이 나빠지기 전에
+// 최근 프레임을 새 기준으로 삼고 (그 프레임에서의 점 위치에 다시 씨앗을 놓고) 변위와 변형 기울기를 누적한다.
+//   전체 변위 = 갱신 시점까지의 변위 D + 새 기준에서의 변위 d (+ 씨앗을 정수 화소에 놓으면서 생긴 어긋남 r 보정 g·r)
+//   전체 변형 기울기 F = (I + g) · F_갱신시점
+// 놓친 점은 갱신할 때 주변 유효 점들의 변위(국부 affine)로 위치를 예측해 다시 추적한다. 분석 영역도 점들을 따라간다.
+const REBASE_STRAIN = 0.03, REBASE_RECOVER_EVERY = 5;
+class IncrementalTracker {
+  constructor(pool, c, R, points, W, H) {
+    Object.assign(this, { pool, c, R, points, W, H, ref: null, last: null, updates: 0, recovered: 0, since: 0, baseZ: null });
+    this.margin = c.radius + 3; this.tries = new Uint8Array(points.length);
+  }
+  prep(index, image, crop) {
+    const img = index === this.c.start ? this.R.filtered(crop) : this.R.prep.apply(image, crop);
+    return img.crop(crop[0], crop[1], crop[2], crop[3]);
+  }
+  predict(i, tot) {                               // 놓친 점: 가까운 유효 점 8개의 국부 affine 으로 변위 예측
+    const P = this.points, [x, y] = P[i], near = [];
+    for (let j = 0; j < P.length; j++) {
+      if (!tot[j].valid) continue;
+      const d = (P[j][0] - x) ** 2 + (P[j][1] - y) ** 2;
+      if (near.length < 8) { near.push([d, j]); near.sort((a, b) => a[0] - b[0]); }
+      else if (d < near[7][0]) { near[7] = [d, j]; near.sort((a, b) => a[0] - b[0]); }
+    }
+    if (!near.length) return null;
+    const n0 = tot[near[0][1]];
+    let u = n0.u, v = n0.v;
+    if (near.length >= 4) {
+      const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], ru = [0, 0, 0], rv = [0, 0, 0];
+      for (const [, j] of near) {
+        const b = [1, P[j][0] - x, P[j][1] - y];
+        for (let a = 0; a < 3; a++) { ru[a] += b[a] * tot[j].u; rv[a] += b[a] * tot[j].v; for (let q = 0; q < 3; q++) M[a][q] += b[a] * b[q]; }
+      }
+      const det = M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+      if (Math.abs(det) > 1e-6 * Math.max(1, M[1][1] * M[2][2] * M[0][0])) {    // 점이 한 줄이 아니면 affine 의 상수항 (= 이 점에서의 값)
+        const c0 = (r) => (r[0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (r[1] * M[2][2] - M[1][2] * r[2]) + M[0][2] * (r[1] * M[2][1] - M[1][1] * r[2])) / det;
+        u = c0(ru); v = c0(rv);
+      }
+    }
+    return { u, v, F: n0.F.slice() };
+  }
+  async rebase(index, image, tot) {               // index 번 프레임을 새 기준으로
+    const P = this.points, n = P.length, m = this.margin;
+    const D = new Array(n), seed = new Array(n), dead = new Array(n).fill(false);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, back = 0;
+    for (let i = 0; i < n; i++) {
+      let t = tot[i];
+      if (!t.valid) { t = ++this.tries[i] <= 3 ? this.predict(i, tot) : null; if (t) back++; } else this.tries[i] = 0;
+      if (!t) { dead[i] = true; continue; }
+      const px = P[i][0] + t.u, py = P[i][1] + t.v, sx = Math.round(px), sy = Math.round(py);
+      if (!(sx >= m && sy >= m && sx < this.W - m && sy < this.H - m)) { dead[i] = true; continue; }   // 화면 밖으로 나간 점
+      D[i] = { u: t.u, v: t.v, F: t.F, rx: px - sx, ry: py - sy }; seed[i] = [sx, sy];
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    if (!(x1 >= x0)) return false;                // 살릴 점이 없음
+    const r = this.c.radius, mx = Math.max(2 * r + 6, Math.round(0.5 * (x1 - x0))), my = Math.max(2 * r + 6, Math.round(0.5 * (y1 - y0)));
+    const crop = [Math.max(0, x0 - mx), Math.max(0, y0 - my), Math.min(this.W, x1 + 1 + mx), Math.min(this.H, y1 + 1 + my)];
+    const first = seed.find(Boolean), local = Array.from(seed, (q) => (q ? [q[0] - crop[0], q[1] - crop[1]] : [first[0] - crop[0], first[1] - crop[1]]));
+    await this.pool.init(this.prep(index, image, crop), local, this.c);
+    if (this.ref) { this.updates++; this.recovered += back; }
+    this.ref = { index, crop, D, dead, local }; this.since = 0; this.baseZ = null;
+    return true;
+  }
+  async track(index, image) {
+    const { crop, D, dead, local } = this.ref, m = this.margin, w = crop[2] - crop[0], h = crop[3] - crop[1];
+    const raw = await this.pool.frame(this.prep(index, image, crop));
+    let inc = 0, edge = false; const z = [];
+    const rows = raw.map((q, i) => {
+      if (dead[i] || !q.valid) return { u_px: NaN, v_px: NaN, du_dx: NaN, du_dy: NaN, dv_dx: NaN, dv_dy: NaN, zncc: dead[i] ? 0 : q.zncc, iterations: q.iterations, convergence: q.convergence, valid: false };
+      const d = D[i], [a, b, cc, dd] = d.F;
+      inc = Math.max(inc, Math.abs(q.du_dx), Math.abs(q.du_dy), Math.abs(q.dv_dx), Math.abs(q.dv_dy)); z.push(q.zncc);
+      const lx = local[i][0] + q.u_px, ly = local[i][1] + q.v_px;
+      if (lx < 2 * m || ly < 2 * m || lx > w - 2 * m || ly > h - 2 * m) edge = true;
+      const F = [(1 + q.du_dx) * a + q.du_dy * cc, (1 + q.du_dx) * b + q.du_dy * dd, q.dv_dx * a + (1 + q.dv_dy) * cc, q.dv_dx * b + (1 + q.dv_dy) * dd];
+      return { u_px: d.u + q.u_px + q.du_dx * d.rx + q.du_dy * d.ry, v_px: d.v + q.v_px + q.dv_dx * d.rx + q.dv_dy * d.ry,
+               du_dx: F[0] - 1, du_dy: F[1], dv_dx: F[2], dv_dy: F[3] - 1, zncc: q.zncc, iterations: q.iterations, convergence: q.convergence, valid: true, F };
+    });
+    z.sort((p, q) => p - q);
+    return { rows, inc, edge, z10: z.length ? z[Math.floor(0.1 * (z.length - 1))] : NaN };
+  }
+  totals(rows) {                                  // 다음 갱신 때 쓸 값 (놓친 점은 valid=false → 그때 주변에서 예측)
+    return rows.map((r) => (r.valid ? { valid: true, u: r.u_px, v: r.v_px, F: r.F } : { valid: false }));
+  }
+  async frame(index, image) {
+    if (!this.ref) {
+      const ok = await this.rebase(index, image, this.points.map(() => ({ valid: true, u: 0, v: 0, F: [1, 0, 0, 1] })));
+      if (!ok) throw new Error("추적할 점이 없습니다.");
+    }
+    let t = await this.track(index, image);
+    const L = this.last;
+    if (L && this.ref.index !== L.index) {
+      const lostNow = t.rows.some((r, i) => !r.valid && L.tot[i].valid);                       // 방금 놓친 점이 있다
+      const lostBefore = this.since >= REBASE_RECOVER_EVERY && L.tot.some((q, i) => !q.valid && this.tries[i] < 3);   // 놓친 점을 다시 찾아 볼 때 (점마다 3번까지)
+      if (lostNow || lostBefore) {                // 바로 앞 프레임을 기준으로 바꿔 다시 추적 (+ 놓친 점 복구)
+        if (await this.rebase(L.index, L.image, L.tot)) t = await this.track(index, image);
+      }
+    }
+    this.since++;
+    if (this.baseZ === null && Number.isFinite(t.z10)) this.baseZ = t.z10;
+    const tot = this.totals(t.rows), anyValid = tot.some((q) => q.valid);
+    this.last = { index, image, tot };
+    const zLow = Number.isFinite(t.z10) && this.baseZ !== null && t.z10 < this.c.min_zncc + 0.3 * Math.max(this.baseZ - this.c.min_zncc, 0) && this.since > 1;
+    if (anyValid && this.ref.index !== index && (t.inc > REBASE_STRAIN || t.edge || zLow)) await this.rebase(index, image, tot);   // 나빠지기 전에 미리 갱신
+    for (const r of t.rows) delete r.F;
+    return t.rows;
+  }
+}
+
 // ---------------------------------------------------------------- 분석 (tensile.run)
 function sampleList(source, c) {                 // Source.samples 의 프레임 고르기 (영상은 공칭 FPS 시각)
   const interval = 1 / c.sample_fps, out = [];
@@ -1220,15 +1338,18 @@ async function runAnalysis(source, c, opts) {
   const pool = new EnginePool(c.threads);
   let lastSample = null, lastValid = null, lastHalf = null;
   try {
-    await pool.init(toEngine(filteredRef), local, c);
+    const tracker = c.ref_update === "auto" ? new IncrementalTracker(pool, c, R, points, W0, H0) : null;
+    if (!tracker) await pool.init(toEngine(filteredRef), local, c);
     const list = sampleList(source, c), ng = points.length - 2;
     for (const s of list) {
       if (cancelled()) break;
       const image = await sampleImage(source, c, s.index, k);
       if (s.index === c.start && k === 1 && image !== R.raw && !image.data.every((v, i) => v === R.raw.data[i]))
         throw new Error("미리보기 기준 프레임과 분석 기준 프레임이 다릅니다.");
-      const target = s.index === c.start ? filteredRef : R.prep.apply(image, crop);
-      const rows = await pool.frame(toEngine(target));
+      let rows;
+      if (tracker) rows = await tracker.frame(s.index, image);
+      else { const target = s.index === c.start ? filteredRef : R.prep.apply(image, crop); rows = await pool.frame(toEngine(target)); }
+      if (tracker) { res.metadata.reference_updates = tracker.updates; res.metadata.recovered_points = tracker.recovered; res.metadata.reference_frame = tracker.ref.index; }
       const a = rows[ng], b = rows[ng + 1];
       let nvalid = 0;
       const data = new Float32Array(8 * points.length);
@@ -2169,7 +2290,7 @@ function cfgBody() {
   const num = (id) => ($(id).value === "" ? null : +$(id).value);
   return makeConfig({ start: num("start"), end: num("end"), sample_fps: num("sample_fps"),
     image_fps: S.isImages ? num("image_fps") : S.fps, radius: num("radius"), step: num("step"),
-    iterations: num("iterations") ?? 20, min_zncc: num("min_zncc") ?? 0.85, threads: threadsVal(), gauge_mm: num("gauge_mm"),
+    iterations: num("iterations") ?? 20, min_zncc: num("min_zncc") ?? 0.85, threads: threadsVal(), gauge_mm: num("gauge_mm"), ref_update: $("ref_update").checked ? "auto" : "off",
     roi: S.roi, roi_polygon: S.poly, gauge: S.gauge, blur: +$("blur").value, filters: filtersFrom(filters()) });
 }
 function checkSelection(el) {
@@ -2313,7 +2434,8 @@ function loadResult(name) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   $("res-info").innerHTML = [
     ["원본", v(d.metadata.source)], ["구간", `${v(c.start)} ~ ${v(c.end)} 프레임, 분석 ${v(c.sample_fps)} fps` + (d.metadata.time_basis === "nominal_video_fps" ? ` (영상 ${(+d.metadata.nominal_video_fps).toFixed(3)} fps 기준 시각)` : "")],
-    ["상관", `반경 ${v(c.radius)} px, 간격 ${v(c.step)} px, 반복 ${v(c.iterations)}, 최소 ZNCC ${v(c.min_zncc)}, 스레드 ${v(c.threads)}`],
+    ["상관", `반경 ${v(c.radius)} px, 간격 ${v(c.step)} px, 반복 ${v(c.iterations)}, 최소 ZNCC ${v(c.min_zncc)}, 스레드 ${v(c.threads)}` +
+      (c.ref_update === "auto" ? `, 기준 자동 갱신 ${v(d.metadata.reference_updates ?? 0)}회 (놓친 점 다시 찾기 ${v(d.metadata.recovered_points ?? 0)}회)` : "")],
     ["보정", d.metadata.filters_text || "없음"],
     ["마지막 공학 변형률", lastS ? `${lastS[1].toFixed(5)} (t = ${lastS[0].toFixed(2)} s)` +
       (c.gauge_mm ? `, 신장량 ${(lastS[1] * c.gauge_mm).toFixed(4)} mm` : "") : "–"],
@@ -2524,6 +2646,33 @@ const SS = {};
     }
     const warn = [];
     let main;
+    // ②에서 고른 프레임 구간으로 맞추기: 시작 프레임 = 하중이 오르기 시작한 순간, 종료 프레임 = 파단 순간
+    const span = tv[tv.length - 1] - tv[0], tol = Math.max(1.0, 0.02 * span);
+    const byFrame = (kind) => {
+      try {
+        if (kind === "start") {
+          let tU = t[0]; try { tU = t[onsetIndex(f, 0.005 * ptp(f), Math.max(3, Math.min(10, Math.floor(f.length / 4))))]; } catch (e) { if (!(e instanceof SyncError)) throw e; }
+          return { offset: tU - tv[0], sigma: 0, method: "start", note: `시작 프레임(영상 ${tv[0].toFixed(2)} s) = 인장기 하중 시작(${tU.toFixed(2)} s)`, t_video: tv[0], t_utm: tU };
+        }
+        const [tU, n2] = utmFracture(t, f), te = tv[tv.length - 1];
+        return { offset: tU - te, sigma: 0, method: "end", note: `종료 프레임(영상 ${te.toFixed(2)} s) = 인장기 파단(${tU.toFixed(2)} s, ${n2})`, t_video: te, t_utm: tU };
+      } catch (e) { if (!(e instanceof SyncError)) throw e; return e; }
+    };
+    const frameCheck = (m) => {                    // 반대쪽 끝으로 본 시간차와 비교
+      const o = byFrame(m.method === "start" ? "end" : "start");
+      if (o instanceof Error) return null;
+      if (Math.abs(o.offset - m.offset) > tol) {
+        const a = byFrame("start"), z = byFrame("end");
+        warn.push(`시작 프레임 기준 시간차(${a.offset.toFixed(2)} s)와 종료 프레임 기준 시간차(${z.offset.toFixed(2)} s)가 ${Math.abs(a.offset - z.offset).toFixed(2)} s 다릅니다. ` +
+          `영상 구간은 ${span.toFixed(2)} s, 인장기의 하중 시작~파단은 ${(z.t_utm - a.t_utm).toFixed(2)} s 입니다. ②의 시작·종료 프레임이나 영상 FPS 값을 확인하세요`);
+      }
+      return o;
+    };
+    if (method === "start" || method === "end") {
+      main = byFrame(method);
+      if (main instanceof Error) throw main;
+      return [main, frameCheck(main), warn];
+    }
     if (method === "manual") main = { offset, sigma: 0, method: "manual", note: "사용자 입력" };
     else if (method === "onset" || method === "fracture") {
       main = res[method];
@@ -2535,7 +2684,12 @@ const SS = {};
     } else if (hasOn || hasFr) {
       main = hasFr ? fr : on;
       warn.push(`${hasFr ? "파단" : "시작점"} 방법만 썼고 검산하지 못했습니다 (다른 방법: ${syncText(hasFr ? on : fr)})`);
-    } else throw new SyncError(`자동 동기화 실패. 시작점: ${on.message} / 파단: ${fr.message}. 시간차를 직접 넣어 주세요`);
+    } else {                                       // 분석 구간에 정지 구간도 파단 뒤 구간도 없다 = ②에서 시험 구간만 잘라 분석한 경우 → 그 프레임 구간으로 맞춘다
+      main = byFrame("start");
+      if (main instanceof Error) throw new SyncError(`자동 동기화 실패. 시작점: ${on.message} / 파단: ${fr.message}. 시간차를 직접 넣어 주세요`);
+      main.note += " · 분석 구간에 시험 전 정지 구간과 파단 뒤 구간이 없어 ②의 시작 프레임으로 맞춤";
+      return [main, frameCheck(main), warn];
+    }
     const other = main.method === "onset" ? fr : on;
     return [main, other instanceof Error ? null : other, warn];
   }
@@ -2902,8 +3056,8 @@ $("btn-ss").onclick = async () => {
     msg($("ss-msg"), "만들었습니다. 결과 zip 에도 들어갑니다.", "good");
     const rows = [
       ["단면적", `${fmt(m.area_mm2, 4)} mm²`], ["변형률", "게이지 A·B 공학 변형률"],
-      ["시간 맞추기", `${m.sync_method}: UTM 시각 = 영상 시각 + ${fmt(m.offset_s)} s (±${fmt(m.offset_sigma_s)} s) ${m.sync_note || ""}`],
-      ["검산", m.other_sync ? `${m.other_sync.method} ${fmt(m.other_sync.offset_s)} s (±${fmt(m.other_sync.sigma_s)} s)` : null],
+      ["시간 맞추기", `${({ start: "시작 프레임 기준", end: "종료 프레임 기준", fracture: "파단 기준", onset: "하중 시작 기준", manual: "직접 지정" })[m.sync_method] || m.sync_method}: UTM 시각 = 영상 시각 + ${fmt(m.offset_s)} s (±${fmt(m.offset_sigma_s)} s) ${m.sync_note || ""}`],
+      ["검산", m.other_sync ? `${({ start: "시작 프레임 기준", end: "종료 프레임 기준", fracture: "파단 기준", onset: "하중 시작 기준" })[m.other_sync.method] || m.other_sync.method} ${fmt(m.other_sync.offset_s)} s (±${fmt(m.other_sync.sigma_s)} s)` : null],
       ["최대 공칭응력", `${fmt(m.max_stress_MPa, 1)} MPa`], ["마지막 변형률", `${fmt(100 * m.last_strain, 2)} %`], ["점 수", m.n_points],
       ["UTM 파일", (m.utm_notes || []).join(", ")],
     ].filter((r) => r[1] !== null && r[1] !== undefined);
@@ -2968,6 +3122,7 @@ const HELP = {
   "threads": "DIC 계산을 병렬로 수행할 CPU 작업 스레드 수입니다 (브라우저에서는 계산 일꾼(Web Worker) 수). 높이면 여유 코어가 있는 PC에서 빨라질 수 있고, 낮추면 CPU 사용을 줄여 다른 작업에 여유를 줍니다.",
   "threads-max": "이 PC의 논리 CPU 수(브라우저가 알려 준 값)와 엔진 한도 64 중 작은 값입니다. 스레드마다 메모리를 따로 쓰므로, 큰 영상에서 메모리가 부족하다고 나오면 줄여 주세요.",
   "gauge_mm": "기준 프레임에서 A·B 사이의 실제 길이입니다. 같은 공학 변형률이라도 이 길이가 크면 환산 신장량(mm)이 커집니다. 비워 두면 공학 변형률은 계산하고 mm 신장량은 비워 둡니다.",
+  "ref_update": "켜면, 변형이 커져 시작 프레임과 모양이 달라지기 전에 최근 프레임을 새 기준으로 바꾸고 변위를 누적합니다 (증분 추적). 놓친 점은 주변 점의 움직임으로 위치를 예측해 다시 찾고, 분석 영역도 시편을 따라갑니다. 변형률이 수십 %인 시험이나 네킹에서 점을 덜 놓칩니다. 갱신할 때마다 아주 작은 오차가 쌓이므로, 변형이 작고 점을 놓치지 않는 시험은 꺼도 됩니다. 갱신 횟수는 ④ 결과 요약에 나옵니다.",
   "iterations": "한 점의 위치를 미세 조정하는 최대 횟수입니다. 높이면 수렴이 느린 점에 계산 기회를 더 주고, 낮추면 계산이 빨리 끝나지만 일부 점이 수렴하기 전에 멈출 수 있습니다.",
   "min_zncc": "추적한 무늬를 유효한 결과로 인정할 최소 상관 점수입니다. 높이면 확실한 점 위주로 남고 빈 영역이 늘 수 있습니다. 낮추면 유효점은 늘지만 잘못 추적한 점이 포함될 수 있습니다.",
   "result-name": "결과 이름입니다 (내려받는 zip 과 그 안 폴더 이름). 비우면 DIC_날짜_시각, 같은 이름이 있으면 뒤에 번호가 붙습니다.",
@@ -2976,7 +3131,7 @@ const HELP = {
   "res-select": "다시 볼 분석 결과를 고릅니다 (이 창에서 분석한 결과와 '저장한 결과 다시 보기'로 연 결과).",
   "btn-res-load": "고른 결과의 공학 변형률-시간 그래프와 지도를 보여 줍니다.",
   "res-frame": "마지막 분석 프레임과 유효 격자가 절반 이상 남은 가장 최근 프레임을 확인합니다.",
-  "res-type": "시편이 영상에서 세로로 놓이면 εyy가 인장축 방향의 국부 공학 변형률입니다. 빨강은 신장, 파랑은 수축을 나타냅니다. V는 수직 변위 [px]입니다.",
+  "res-type": "시편이 영상에서 세로로 놓이면 εyy가 인장축 방향의 국부 공학 변형률입니다. 색은 그 프레임 값의 최소(파랑)에서 중간(초록)을 거쳐 최대(빨강)까지이며, 오른쪽 색 막대의 숫자로 값을 읽습니다. V는 수직 변위 [px]입니다.",
   "dl-png": "시간–공학 변형률 그래프만 PNG(7.2 × 4.3 in, 300 dpi)로 저장합니다. 결과 zip 에도 strain_curve.png 로 들어갑니다.",
   "dl-svg": "시간–공학 변형률 그래프만 SVG(벡터)로 저장합니다. 결과 zip 에도 strain_curve.svg 로 들어갑니다.",
   "ss-result": "S-S 곡선을 만들 분석 결과를 고릅니다.",
@@ -2985,7 +3140,7 @@ const HELP = {
   "thickness": "시편 두께 [mm] (시험 전).",
   "area": "단면적 [mm²]을 직접 넣을 때. 폭·두께 대신.",
   "diameter": "원형 시편 지름 [mm]. 폭·두께 대신.",
-  "sync": "영상과 UTM의 시작 시각 차이를 찾는 방법. 자동은 파단 순간(하중 급락과 변형률 끊김)을 맞추고 하중 시작점으로 검산합니다.",
+  "sync": "영상과 UTM의 시작 시각 차이를 찾는 방법. 자동은 영상에서 파단 순간(하중 급락과 변형률 끊김)을 찾아 맞추고 하중 시작점으로 검산합니다. 분석 구간에 시험 전 정지 구간(5초쯤)과 파단 뒤 구간이 없으면, ②의 시작 프레임을 하중이 오르기 시작한 순간으로 보고 맞춥니다. ②에서 시작 프레임을 시험 시작에, 종료 프레임을 파단에 맞춰 두었다면 '②의 시작 프레임 = 하중 시작' 또는 '②의 종료 프레임 = 파단'을 직접 골라도 됩니다.",
   "offset": "시간차를 직접 아는 경우: UTM 시각 = 영상 시각 + 이 값[초]. 비우면 자동.",
   "btn-ss": "고른 결과와 UTM 데이터로 응력-변형률 곡선과 최대 응력 등을 계산합니다.",
 };
